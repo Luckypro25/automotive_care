@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MotorCare - Tambah Servis</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container">
+    <header style="display:flex;justify-content:space-between;align-items:center;">
+      <h2 class="hero">Tambah Servis</h2>
+      <div>
+        <a href="index.html"><button class="secondary">Kembali</button></a>
+      </div>
+    </header>
+
+    <main>
+      <div class="layout-grid">
+        <div class="card">
+          <h3>Input Servis</h3>
+          <label>Pilih Motor</label>
+          <select id="motor-select"></select>
+
+          <label>KM saat servis</label>
+          <input id="service-km" type="number" placeholder="15000">
+
+          <label>Jenis Servis (contoh: Ganti Oli, Ganti Busi)</label>
+          <input id="service-type" placeholder="Ganti Oli">
+
+          <label>Tanggal Servis</label>
+          <input id="service-date" type="date" value="">
+
+          <button onclick="saveService()">Simpan Servis</button>
+        </div>
+
+        <div class="card">
+          <h3>Petunjuk</h3>
+          <p class="muted">Isi data servis untuk menyimpan riwayat. Jika dari halaman detail motor, form akan otomatis memilih motor terkait.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    function populate() {
+      const select = document.getElementById('motor-select');
+      const user = Storage.getCurrentUser();
+      if (!user) return alert('Silakan login di halaman utama');
+      const motors = Storage.getUserMotors(user);
+      if (!motors.length) select.innerHTML = '<option value="">-- Belum ada motor --</option>';
+      select.innerHTML = motors.map(m => `<option value="${m.id}">${m.name} · ${m.km_last_service} km</option>`).join('');
+
+      // prefill motorId via query
+      const params = new URLSearchParams(location.search);
+      const mid = params.get('motorId');
+      if (mid) select.value = mid;
+
+      document.getElementById('service-date').value = new Date().toISOString().slice(0,10);
+    }
+
+    function saveService(){
+      const user = Storage.getCurrentUser();
+      if (!user) return alert('Silakan login');
+      const motorId = document.getElementById('motor-select').value;
+      const km = Number(document.getElementById('service-km').value);
+      const type = document.getElementById('service-type').value.trim();
+      const date = document.getElementById('service-date').value;
+
+      if (!motorId || !km || !type || !date) return alert('Lengkapi semua field');
+
+      Storage.addService(user, { id: 's_'+Date.now(), motorId, km, type, date });
+      // update motor's last service
+      Storage.updateMotorLastService(user, motorId, km, date);
+
+      alert('Servis tersimpan');
+      window.location.href = `motor_detail.html?id=${motorId}`;
+    }
+
+    document.addEventListener('DOMContentLoaded', populate);
+  </script>
+</body>
+</html>

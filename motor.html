@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MotorCare - Daftar Motor</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container">
+
+    <header>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 class="hero">Daftar Motor</h2>
+        <a href="index.html"><button class="secondary">Kembali</button></a>
+      </div>
+    </header>
+
+    <main>
+      <div class="layout-grid">
+
+        <!-- Form Tambah Motor -->
+        <div class="card">
+          <h3>Tambah Motor</h3>
+
+          <label>Nama Motor</label>
+          <input id="add-name" placeholder="Contoh: Vario 125">
+
+          <label>Tahun</label>
+          <input id="add-year" type="number" placeholder="2021">
+
+          <label>KM Terakhir Servis</label>
+          <input id="add-km" type="number" placeholder="10000">
+
+          <label>Tanggal Servis Terakhir</label>
+          <input id="add-date" type="date">
+
+          <button onclick="addMotor()" style="margin-top:10px">Tambah Motor</button>
+        </div>
+
+        <!-- Daftar Motor -->
+        <div class="card">
+          <h3>Daftar Motor</h3>
+          <p class="muted">Klik kartu motor untuk lihat detail.</p>
+
+          <div id="motor-grid" class="motors-grid empty">
+            Belum ada motor.
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/storage.js"></script>
+  <script src="js/utils.js"></script>
+
+  <script>
+/* ============================
+    Tambah Motor
+============================ */
+function addMotor() {
+  const name = document.getElementById('add-name').value.trim();
+  const year = Number(document.getElementById('add-year').value) || null;
+  const km = Number(document.getElementById('add-km').value) || 0;
+  const date = document.getElementById('add-date').value ||
+               new Date().toISOString().slice(0,10);
+
+  if (!name) return alert('Nama motor harus diisi');
+
+  const user = Storage.getCurrentUser();
+  if (!user) return alert('Silakan login dulu di halaman utama');
+
+  const motors = Storage.getUserMotors(user);
+  const id = 'm_' + Date.now();
+
+  motors.push({
+    id,
+    name,
+    year,
+    km_last_service: km,
+    date_last_service: date
+  });
+
+  Storage.saveUserMotors(user, motors);
+
+  // reset input
+  document.getElementById('add-name').value = '';
+  document.getElementById('add-year').value = '';
+  document.getElementById('add-km').value = '';
+  document.getElementById('add-date').value = '';
+
+  render();
+}
+
+/* ============================
+    Render Grid Motor + pasang event listeners
+============================ */
+function render() {
+  const grid = document.getElementById('motor-grid');
+  const user = Storage.getCurrentUser();
+
+  if (!user) {
+    grid.innerHTML = '<div class="empty">Silakan login di halaman utama.</div>';
+    return;
+  }
+
+  const motors = Storage.getUserMotors(user);
+
+  if (!motors.length) {
+    grid.innerHTML = '<div class="empty">Belum ada motor. Tambahkan motor di samping.</div>';
+    return;
+  }
+
+  // buat HTML kartu, tapi gunakan data-attribute untuk id, dan tombol dengan kelas khusus
+  grid.innerHTML = motors.map(m => `
+    <div class="motor-card" data-id="${m.id}">
+      <div class="motor-click-area">
+        <div style="font-weight:700">${m.name}</div>
+        <div class="muted">
+          ${m.year ? m.year : '–'} · Servis terakhir ${m.km_last_service} km
+        </div>
+      </div>
+
+      <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+        <a href="motor_detail.html?id=${m.id}"><button>Detail</button></a>
+        <button class="btn-delete" data-id="${m.id}">Hapus</button>
+      </div>
+    </div>
+  `).join('');
+
+  // setelah elemen dibuat, pasang listener untuk area klik (bila tidak pakai link Detail)
+  // dan listener untuk tombol delete
+  // area klik: jika user klik bagian atas kartu, bawa ke detail
+  document.querySelectorAll('.motor-card').forEach(card => {
+    const id = card.getAttribute('data-id');
+    // open detail when clicking the click-area (not on buttons)
+    const clickArea = card.querySelector('.motor-click-area');
+    if (clickArea) {
+      clickArea.style.cursor = 'pointer';
+      clickArea.onclick = () => { window.location.href = `motor_detail.html?id=${id}`; };
+    }
+  });
+
+  // delete buttons
+  document.querySelectorAll('.btn-delete').forEach(btn => {
+    btn.addEventListener('click', function (ev) {
+      ev.stopPropagation();               // hentikan bubbling agar tidak trigger clickArea
+      const id = this.getAttribute('data-id');
+      doDeleteMotor(id);
+    });
+  });
+}
+
+/* ============================
+    Hapus Motor + Semua Servisnya
+============================ */
+function doDeleteMotor(id) {
+  const user = Storage.getCurrentUser();
+  if (!user) return alert('Silakan login dahulu');
+
+  if (!confirm("Yakin ingin menghapus motor ini? Semua riwayat servis juga akan hilang.")) return;
+
+  // Panggil method storage yang menghapus motor
+  if (typeof Storage.deleteMotor === 'function') {
+    Storage.deleteMotor(user, id);
+  } else {
+    // fallback jika API storage berbeda: perbarui array motors
+    const motors = Storage.getUserMotors(user).filter(m => m.id !== id);
+    Storage.saveUserMotors(user, motors);
+  }
+
+  // hapus juga servis terkait (jika tersedia)
+  if (typeof Storage.deleteServicesByMotor === 'function') {
+    Storage.deleteServicesByMotor(user, id);
+  } else if (typeof Storage.getUserServices === 'function' && typeof Storage.saveUserServices === 'function') {
+    const services = Storage.getUserServices(user).filter(s => s.motorId !== id);
+    Storage.saveUserServices(user, services);
+  }
+
+  render();
+}
+
+/* ============================
+    Init
+============================ */
+document.addEventListener('DOMContentLoaded', render);
+</script>
+
+
+</body>
+</html>

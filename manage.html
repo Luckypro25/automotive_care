@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Kelola Motor</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+  <div class="container">
+
+    <header>
+      <h1>Kelola Motor</h1>
+      <a href="index.html" class="muted">← Kembali</a>
+    </header>
+
+    <div class="card">
+      <h3>Tambah Motor Baru</h3>
+
+      <label>Nama Motor</label>
+      <input id="motorName" placeholder="contoh: Vario 125" />
+
+      <label>KM Sekarang</label>
+      <input id="motorKM" type="number" placeholder="contoh: 12000" />
+
+      <div class="spacer"></div>
+      <button id="btnAddMotor">Tambah Motor</button>
+    </div>
+
+    <h2>Daftar Motor</h2>
+    <div id="motorList" class="motors-grid"></div>
+
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/manage.js"></script>
+
+</body>
+
+</html>

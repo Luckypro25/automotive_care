@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MotorCare - Detail Motor</title>
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+  <div class="container">
+
+    <!-- HEADER -->
+    <header style="display:flex;justify-content:space-between;align-items:center;">
+      <h2 class="hero">Detail Motor</h2>
+      <div>
+        <a href="motor.html"><button class="secondary">Kembali</button></a>
+      </div>
+    </header>
+
+    <main>
+      <div class="layout-grid">
+
+        <!-- LEFT SIDE – DETAIL + FORM + RIWAYAT -->
+        <div class="card">
+          <h3 id="motor-name">-</h3>
+          <p id="motor-meta" class="muted">-</p>
+
+          <hr style="margin:12px 0">
+
+          <label>KM Sekarang</label>
+          <input id="km-now" type="number" placeholder="Masukkan KM saat ini">
+
+          <label>Catatan (opsional)</label>
+          <input id="note" placeholder="Contoh: Cek oli, ganti filter">
+
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button onclick="checkNow()">Analisis Sekarang</button>
+            <button onclick="openServiceForm()" class="secondary">Tambah Servis</button>
+          </div>
+
+          <div id="resultArea" style="margin-top:16px"></div>
+
+          <hr style="margin:16px 0">
+
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h4>Riwayat Servis</h4>
+            <button onclick="deleteMotor()" class="danger" style="background:#b91c1c">Hapus Motor</button>
+          </div>
+
+          <ul id="history" class="timeline"></ul>
+        </div>
+
+        <!-- RIGHT SIDE – GRAFIK -->
+        <div class="card">
+          <h3>Grafik Pemakaian KM</h3>
+          <canvas id="kmChart" height="220"></canvas>
+
+          <div id="recommendArea" style="margin-top:16px"></div>
+
+          <div id="eduArea" class="muted" style="margin-top:16px;"></div>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/calculate.js"></script>
+  <script src="js/chart.js"></script>
+
+  <script>
+    let motorId = null;
+    let currentUser = null;
+    let currentMotor = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(location.search);
+      motorId = params.get('id');
+      loadMotor();
+    });
+
+    function loadMotor() {
+      currentUser = Storage.getCurrentUser();
+      if (!currentUser) return alert("Silakan login dahulu");
+
+      const motors = Storage.getUserMotors(currentUser);
+      currentMotor = motors.find(m => m.id === motorId);
+
+      if (!currentMotor) return alert("Motor tidak ditemukan");
+
+      document.getElementById("motor-name").innerText = currentMotor.name;
+      document.getElementById("motor-meta").innerText =
+        `${currentMotor.year || ""} · Servis terakhir: ${currentMotor.km_last_service} km pada ${formatDate(currentMotor.date_last_service)}`;
+
+      renderHistory();
+      renderChart();
+      renderEducation();
+      renderStaticRecommendations();
+    }
+
+    function renderHistory() {
+      const historyEl = document.getElementById("history");
+      const services = Storage.getUserServices(currentUser)
+        .filter(s => s.motorId === motorId)
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      if (!services.length) {
+        historyEl.innerHTML = '<li class="empty">Belum ada riwayat servis</li>';
+        return;
+      }
+
+      historyEl.innerHTML = services.map(h => `
+        <li>
+          <div style="display:flex;justify-content:space-between;">
+            <div>
+              <strong>${h.type}</strong> — ${h.km} km
+              <div class="muted">${formatDate(h.date)}</div>
+            </div>
+            <button class="secondary" onclick="deleteService('${h.id}')">Hapus</button>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    function deleteService(id) {
+      if (!confirm("Yakin hapus riwayat servis ini?")) return;
+      Storage.deleteService(currentUser, id);
+      renderHistory();
+      renderChart();
+    }
+
+    function checkNow() {
+      const kmNow = Number(document.getElementById('km-now').value);
+      if (!kmNow) return alert("Masukkan KM sekarang dahulu!");
+
+      const kmLast = currentMotor.km_last_service;
+      const diffKm = kmNow - kmLast;
+
+      const days = diffDays(currentMotor.date_last_service, new Date().toISOString().slice(0,10));
+
+      const kmRecs = Calculate.recommendByKm(kmLast, kmNow);
+      const timeRecs = Calculate.recommendByTime(days);
+
+      const allRecs = [...new Set([...kmRecs, ...timeRecs])];
+
+      document.getElementById("resultArea").innerHTML = `
+        <div class="chips">
+          <div class="pill">${diffKm} km sejak servis terakhir</div>
+          <div class="pill muted">${days} hari sejak servis</div>
+        </div>
+        <h4 style="margin-top:12px">Rekomendasi Berdasarkan Analisis</h4>
+        <ul>${allRecs.length ? allRecs.map(r => `<li>${r}</li>`).join("") : '<li class="muted">Motor dalam kondisi baik</li>'}</ul>
+      `;
+
+      const note = document.getElementById("note").value.trim();
+      if (note) {
+        Storage.addService(currentUser, {
+          id: 's_' + Date.now(),
+          motorId,
+          km: kmNow,
+          type: `Check: ${note}`,
+          date: new Date().toISOString().slice(0,10)
+        });
+
+        renderHistory();
+        renderChart();
+      }
+    }
+
+    function openServiceForm() {
+      window.location.href = `service_form.html?motorId=${motorId}`;
+    }
+
+    function deleteMotor() {
+      if (!confirm("Yakin ingin menghapus motor ini?")) return;
+
+      Storage.deleteMotor(currentUser, motorId);
+      alert("Motor berhasil dihapus");
+      window.location.href = "motor.html";
+    }
+
+    function renderChart() {
+      const services = Storage.getUserServices(currentUser)
+        .filter(s => s.motorId === motorId)
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      const labels = services.map(s => formatDate(s.date));
+      const data = services.map(s => s.km);
+
+      if (!labels.length) {
+        labels.push(formatDate(currentMotor.date_last_service));
+        data.push(currentMotor.km_last_service);
+      }
+
+      renderLineChart("kmChart", labels, data);
+    }
+
+    function renderStaticRecommendations() {
+      const recEl = document.getElementById("recommendArea");
+
+      recEl.innerHTML = `
+        <h4>Rekomendasi Umum</h4>
+        <ul>
+          <li>🛢️ Ganti oli setiap 2.000 – 4.000 km</li>
+          <li>⚡ Ganti busi setiap 10.000 km</li>
+          <li>🛑 Periksa kampas rem tiap 5.000 km</li>
+          <li>⚙️ Servis CVT tiap 8.000 – 10.000 km</li>
+        </ul>
+      `;
+    }
+
+    function renderEducation() {
+      document.getElementById("eduArea").innerHTML = `
+        <p>Perawatan rutin penting untuk menjaga performa motor:</p>
+        <ul>
+          <li>Periksa tekanan ban tiap minggu agar motor stabil</li>
+          <li>Bersihkan filter udara setiap 2 bulan</li>
+          <li>Gunakan oli berkualitas untuk umur mesin panjang</li>
+          <li>Cek kondisi rem secara berkala untuk keamanan</li>
+        </ul>
+      `;
+    }
+
+  </script>
+
+</body>
+</html>
